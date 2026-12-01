@@ -17,7 +17,8 @@ class DatosAgrupadosController extends Controller
         $k    = min(12, max(3, (int) $request->query('k', 6)));
 
         $pilotos = $servicio->temporada($year, $min)['pilotos'];
-        $valores = array_map(fn ($p) => (int) round($p['puntos_totales']), $pilotos);
+        // Sin redondear: se conservan las décimas de los puntos totales
+        $valores = array_map(fn ($p) => (float) $p['puntos_totales'], $pilotos);
 
         $tabla = DatosAgrupados::calcular($valores, $k);
 

@@ -21,7 +21,7 @@
 </head>
 <body>
 @include('partials.menu')
-@php $fmt = fn ($x, $d = 2) => rtrim(rtrim(number_format($x, $d, '.', ' '), '0'), '.'); @endphp
+@php $fmt = fn ($x, $d = 2) => str_contains($s = number_format($x, $d, '.', ' '), '.') ? rtrim(rtrim($s, '0'), '.') : $s; @endphp
 
 <main>
     <form method="GET" class="card">
@@ -46,18 +46,17 @@
     @else
         <div class="card">
             <h2>Datos ordenados: puntos totales por piloto, temporada {{ $year }}</h2>
-            <p>{{ implode(', ', $tabla['valores']) }}.</p>
+            <p>{{ implode(', ', array_map(fn ($v) => $fmt($v, 2), $tabla['valores'])) }}.</p>
             <p><strong>n = {{ $tabla['n'] }}</strong> pilotos</p>
         </div>
 
         <div class="card wrap">
             <h2>Amplitud e intervalos de clase</h2>
             <p class="formula">
-                Mín. = <strong>{{ $tabla['min'] }}</strong> ·
-                Máx. = <strong>{{ $tabla['max'] }}</strong> ·
-                Amplitud = Máx − Mín = {{ $tabla['max'] }} − {{ $tabla['min'] }} = <strong>{{ $tabla['rango'] }}</strong> ·
-                Intervalo de clase = {{ $tabla['rango'] }} / {{ $tabla['k_pedido'] }} = {{ $fmt($tabla['rango'] / $tabla['k_pedido']) }}
-                → se usa <strong>{{ $tabla['amp'] }}</strong>
+                Mín. = <strong>{{ $fmt($tabla['min']) }}</strong> ·
+                Máx. = <strong>{{ $fmt($tabla['max']) }}</strong> ·
+                Amplitud = Máx − Mín = {{ $fmt($tabla['max']) }} − {{ $fmt($tabla['min']) }} = <strong>{{ $fmt($tabla['rango']) }}</strong> ·
+                Intervalo de clase = {{ $fmt($tabla['rango']) }} / {{ $tabla['k_pedido'] }} = <strong>{{ $fmt($tabla['amp'], 2) }}</strong>
                 ({{ $tabla['k'] }} clases)
             </p>
             <table>
@@ -70,9 +69,9 @@
                 <tbody>
                 @foreach($tabla['clases'] as $c)
                     <tr>
-                        <td>{{ $c['li'] }} – {{ $c['inter_sup'] }}</td>
-                        <td>{{ $c['li'] }} – {{ $c['ls'] }}</td>
-                        <td>{{ $fmt($c['real_inf'], 1) }} – {{ $fmt($c['real_sup'], 1) }}</td>
+                        <td>{{ $fmt($c['li']) }} – {{ $fmt($c['inter_sup']) }}</td>
+                        <td>{{ $fmt($c['li']) }} – {{ $fmt($c['ls']) }}</td>
+                        <td>{{ $fmt($c['real_inf'], 2) }} – {{ $fmt($c['real_sup'], 2) }}</td>
                         <td>{{ $fmt($c['xi'], 2) }}</td>
                     </tr>
                 @endforeach
@@ -101,18 +100,18 @@
                 <tbody>
                 @foreach($tabla['clases'] as $c)
                     <tr>
-                        <td>{{ $c['li'] }} – {{ $c['ls'] }}</td>
-                        <td>{{ $fmt($c['real_inf'], 1) }} – {{ $fmt($c['real_sup'], 1) }}</td>
+                        <td>{{ $fmt($c['li']) }} – {{ $fmt($c['ls']) }}</td>
+                        <td>{{ $fmt($c['real_inf'], 2) }} – {{ $fmt($c['real_sup'], 2) }}</td>
                         <td>{{ $fmt($c['xi'], 2) }}</td>
-                        <td>{{ $c['fi'] }}</td><td>{{ $fmt($c['fr'], 1) }}%</td>
-                        <td>{{ $c['menos_abs'] }}</td><td>{{ $fmt($c['menos_rel'], 1) }}%</td>
-                        <td>{{ $c['mas_abs'] }}</td><td>{{ $fmt($c['mas_rel'], 1) }}%</td>
+                        <td>{{ $c['fi'] }}</td><td>{{ $fmt($c['fr'], 2) }}%</td>
+                        <td>{{ $c['menos_abs'] }}</td><td>{{ $fmt($c['menos_rel'], 2) }}%</td>
+                        <td>{{ $c['mas_abs'] }}</td><td>{{ $fmt($c['mas_rel'], 2) }}%</td>
                     </tr>
                 @endforeach
                 </tbody>
                 <tfoot><tr>
                     <td colspan="3">TOTAL</td>
-                    <td>{{ $tabla['n'] }}</td><td>100%</td>
+                    <td>{{ $tabla['n'] }}</td><td>{{ $fmt($tabla['fr_total'], 2) }}%</td>
                     <td colspan="4"></td>
                 </tr></tfoot>
             </table>
@@ -129,16 +128,16 @@
                     <tr>
                         <td>{{ $c['fi'] }}</td>
                         <td>{{ $fmt($c['xi'], 2) }}</td>
-                        <td>{{ $fmt($c['xi2'], 2) }}</td>
+                        <td>{{ $fmt($c['xi2'], 4) }}</td>
                         <td>{{ $fmt($c['xifi'], 2) }}</td>
-                        <td>{{ $fmt($c['x2fi'], 2) }}</td>
+                        <td>{{ $fmt($c['x2fi'], 4) }}</td>
                     </tr>
                 @endforeach
                 </tbody>
                 <tfoot><tr>
                     <td>{{ $tabla['n'] }}</td><td></td><td></td>
                     <td>{{ $fmt($tabla['sum_xf'], 2) }}</td>
-                    <td>{{ $fmt($tabla['sum_x2f'], 2) }}</td>
+                    <td>{{ $fmt($tabla['sum_x2f'], 4) }}</td>
                 </tr></tfoot>
             </table>
             <p class="formula" style="margin-bottom:0">
@@ -169,7 +168,7 @@
                         @if($tabla['mediana_info'])
                             @php $me = $tabla['mediana_info']; @endphp
                             Clase mediana: {{ $me['clase'] }}<br>
-                            Me = {{ $fmt($me['li'], 1) }} + [ ({{ $fmt($me['n2'], 1) }} − {{ $me['f_ant'] }}) / {{ $me['fi'] }} ] · {{ $fmt($me['ancho'], 1) }}<br>
+                            Me = {{ $fmt($me['li'], 2) }} + [ ({{ $fmt($me['n2'], 2) }} − {{ $me['f_ant'] }}) / {{ $me['fi'] }} ] · {{ $fmt($me['ancho'], 2) }}<br>
                             Me = <span class="resultado">{{ $fmt($tabla['mediana'], 3) }}</span>
                         @else
                             —
@@ -179,7 +178,7 @@
                         @forelse($tabla['modas'] as $mo)
                             <div style="margin-bottom:10px">
                                 Clase modal: {{ $mo['clase'] }}<br>
-                                Mo = {{ $fmt($mo['li'], 1) }} + [ {{ $mo['d1'] }} / ({{ $mo['d1'] }} + {{ $mo['d2'] }}) ] · {{ $fmt($mo['ancho'], 1) }}<br>
+                                Mo = {{ $fmt($mo['li'], 2) }} + [ {{ $mo['d1'] }} / ({{ $mo['d1'] }} + {{ $mo['d2'] }}) ] · {{ $fmt($mo['ancho'], 2) }}<br>
                                 Mo = <span class="resultado">{{ $fmt($mo['moda'], 3) }}</span>
                             </div>
                         @empty
@@ -210,11 +209,11 @@
                 </tr>
                 <tr class="formula">
                     <td>
-                        s² = [ {{ $fmt($tabla['sum_x2f'], 2) }} − ({{ $fmt($tabla['sum_xf'], 2) }})² / {{ $tabla['n'] }} ] / ({{ $tabla['n'] }} − 1)<br>
-                        s² = <span class="resultado">{{ $fmt($tabla['varianza'], 4) }}</span>
+                        s² = [ {{ $fmt($tabla['sum_x2f'], 4) }} − ({{ $fmt($tabla['sum_xf'], 2) }})² / {{ $tabla['n'] }} ] / ({{ $tabla['n'] }} − 1)<br>
+                        s² = <span class="resultado">{{ $fmt($tabla['varianza'], 5) }}</span>
                     </td>
                     <td>
-                        s = √{{ $fmt($tabla['varianza'], 4) }}<br>
+                        s = √{{ $fmt($tabla['varianza'], 5) }}<br>
                         s = <span class="resultado">{{ $fmt($tabla['desv'], 3) }}</span>
                     </td>
                     <td>
@@ -225,7 +224,7 @@
                 </tbody>
             </table>
             <p style="font-size:13px;color:#6b7280;margin-bottom:0">
-                Los puntos totales se redondean al entero más cercano para agrupar. Se usa la varianza muestral (n − 1), como en clase.
+                Se usa la varianza muestral (n − 1), como en clase.
             </p>
         </div>
     @endif

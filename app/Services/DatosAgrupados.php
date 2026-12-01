@@ -5,13 +5,15 @@ namespace App\Services;
 class DatosAgrupados
 {
     /**
-     * Agrupa valores enteros en clases, igual que en clase:
-     * amplitud de clase = rango / k (redondeada hacia arriba),
-     * límites indicados = [li, li + amplitud - 1], límites reales = ±0.5.
+     * Agrupa valores en clases, igual que en clase:
+     * amplitud de clase = rango / k (SIN redondear, puede tener decimales),
+     * límites indicados = [li, ls] donde ls = límite de clase superior - 1
+     * (la última clase termina en el dato máximo), límites reales = ±0.5,
+     * punto medio = (lím. inf. + lím. sup.) / 2.
      */
     public static function calcular(array $valores, int $kPedido = 6): ?array
     {
-        $valores = array_values(array_map('intval', $valores));
+        $valores = array_values(array_map('floatval', $valores));
         sort($valores);
         $n = count($valores);
         if ($n < 2) return null;
@@ -19,36 +21,55 @@ class DatosAgrupados
         $min = $valores[0];
         $max = $valores[$n - 1];
         $rango = $max - $min;
-        if ($rango === 0) return null;
+        if ($rango == 0) return null;
 
-        $amp = max(1, (int) ceil($rango / $kPedido));
-        $k = (int) ceil($rango / $amp); // nº de clases efectivo (sin clases vacías al final)
+        $k = $kPedido;
+        $amp = $rango / $k; // sin redondear (ej. 423 / 6 = 70.5)
+
+        // Evita errores de punto flotante tipo 70.49999999
+        $r = fn ($x) => round($x, 6);
+        // Texto para "clase": quita ceros sobrantes (70.50 -> 70.5, 69.00 -> 69)
+        $txt = fn ($x) => rtrim(rtrim(number_format($x, 2, '.', ''), '0'), '.');
+
+        // Trunca a 2 decimales SIN redondear (66.666 -> 66.66)
+        $trunc = fn ($x) => floor($x * 100 + 1e-7) / 100;
 
         $clases = [];
         $acumMenos = 0;
+        $acumRel = 0.0; // suma de frecuencias relativas ya truncadas
         $sumXF = 0.0;
         $sumX2F = 0.0;
 
         for ($i = 0; $i < $k; $i++) {
-            $li = $min + $i * $amp;
-            $ls = $li + $amp - 1;
-            if ($i === $k - 1) {
-                $ls = max($ls, $max); // la última clase llega hasta el máximo
-            }
+            $ultima = $i === $k - 1;
 
-            $fi = count(array_filter($valores, fn ($v) => $v >= $li && $v <= $ls));
+            $ini = $r($min + $i * $amp);        // límite de clase inferior
+            $fin = $r($min + ($i + 1) * $amp);  // límite de clase superior
+
+            $li = $ini;
+            $ls = $ultima ? $max : $r($fin - 1); // la última clase llega hasta el máximo
+
+            // Se clasifica con [ini, fin); la última clase es cerrada [ini, fin]
+            $fi = count(array_filter(
+                $valores,
+                fn ($v) => $v >= $ini && ($ultima ? $v <= $fin : $v < $fin)
+            ));
+
             $xi = ($li + $ls) / 2;
             $masDe = $n - $acumMenos;
             $acumMenos += $fi;
 
+            $fr = $trunc($fi * 100 / $n);
+            $acumRel = round($acumRel + $fr, 2);
+
             $clases[] = [
                 'li' => $li, 'ls' => $ls,
-                'inter_sup' => $li + $amp,
+                'inter_sup' => $fin,
                 'real_inf' => $li - 0.5, 'real_sup' => $ls + 0.5,
                 'xi' => $xi, 'fi' => $fi,
-                'fr' => $fi * 100 / $n,
-                'menos_abs' => $acumMenos, 'menos_rel' => $acumMenos * 100 / $n,
-                'mas_abs' => $masDe, 'mas_rel' => $masDe * 100 / $n,
+                'fr' => $fr,
+                'menos_abs' => $acumMenos, 'menos_rel' => $acumRel,
+                'mas_abs' => $masDe, 'mas_rel' => 0.0, // se calcula abajo: 100 - «menos de» de la clase anterior
                 'xi2' => $xi ** 2,
                 'xifi' => $xi * $fi,
                 'x2fi' => ($xi ** 2) * $fi,
@@ -56,6 +77,18 @@ class DatosAgrupados
 
             $sumXF += $xi * $fi;
             $sumX2F += ($xi ** 2) * $fi;
+        }
+
+        // Total de frecuencias relativas: si la suma de los valores truncados
+        // tiene decimal >= 0.95 (ej. 99.97) se completa a 100; si no, se deja la suma.
+        $sumaFr = round(array_sum(array_column($clases, 'fr')), 2);
+        $decFr = $sumaFr - floor($sumaFr);
+        $frTotal = ($decFr >= 0.95 - 1e-9) ? ceil($sumaFr) : $sumaFr;
+        $clases[count($clases) - 1]['menos_rel'] = $frTotal; // última acumulada «menos de»
+
+        // ACUM «más de» relativa: 100 - acumulada «menos de» de la clase anterior
+        foreach ($clases as $i => $c) {
+            $clases[$i]['mas_rel'] = $i === 0 ? 100 : round(100 - $clases[$i - 1]['menos_rel'], 2);
         }
 
         $media = $sumXF / $n;
@@ -73,7 +106,7 @@ class DatosAgrupados
                 $fAnt = $c['menos_abs'] - $c['fi'];
                 $mediana = $c['real_inf'] + (($mitad - $fAnt) / $c['fi']) * $ancho;
                 $medianaInfo = [
-                    'clase' => $c['li'] . ' – ' . $c['ls'],
+                    'clase' => $txt($c['li']) . ' – ' . $txt($c['ls']),
                     'li' => $c['real_inf'], 'n2' => $mitad,
                     'f_ant' => $fAnt, 'fi' => $c['fi'], 'ancho' => $ancho,
                 ];
@@ -97,7 +130,7 @@ class DatosAgrupados
 
             $ancho = $c['real_sup'] - $c['real_inf'];
             $modas[] = [
-                'clase' => $c['li'] . ' – ' . $c['ls'],
+                'clase' => $txt($c['li']) . ' – ' . $txt($c['ls']),
                 'li' => $c['real_inf'], 'd1' => $d1, 'd2' => $d2, 'ancho' => $ancho,
                 'moda' => $c['real_inf'] + ($d1 / ($d1 + $d2)) * $ancho,
             ];
@@ -107,7 +140,7 @@ class DatosAgrupados
             'valores' => $valores, 'n' => $n,
             'min' => $min, 'max' => $max, 'rango' => $rango,
             'k_pedido' => $kPedido, 'k' => $k, 'amp' => $amp,
-            'clases' => $clases,
+            'clases' => $clases, 'fr_total' => $frTotal,
             'sum_xf' => $sumXF, 'sum_x2f' => $sumX2F,
             'media' => $media, 'varianza' => $varianza, 'desv' => $desv, 'cv' => $cv,
             'mediana' => $mediana, 'mediana_info' => $medianaInfo,
